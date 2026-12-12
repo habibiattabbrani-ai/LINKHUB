@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin LINKHUB ATANO</title>
+<style>
+*{box-sizing:border-box}body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#ffb300,#f28c00);margin:0;padding:24px;color:#222}
+.wrap{max-width:760px;margin:auto}.panel{background:#fff;border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 8px 25px #0002}
+h1{color:white;text-align:center}h2{margin-top:0}label{display:block;font-weight:bold;margin:12px 0 6px}input,textarea{width:100%;padding:12px;border:1px solid #ccc;border-radius:10px;font:inherit}textarea{min-height:75px;resize:vertical}
+button{border:0;border-radius:10px;padding:11px 15px;font-weight:bold;cursor:pointer;background:#ffad00;color:#222;margin:8px 5px 0 0}button.danger{background:#e44;color:white}button.secondary{background:#eee}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}.item{border:1px solid #ddd;border-radius:12px;padding:14px;margin:12px 0;overflow-wrap:anywhere}.item img{width:55px;height:55px;object-fit:cover;border-radius:50%;float:left;margin-right:12px}.muted{color:#666;font-size:13px}#status{margin:10px 0;color:#8a4c00}[hidden]{display:none!important}a{color:#444}
+</style>
+</head>
+<body><main class="wrap">
+<h1>LINKHUB ATANO — Admin</h1>
+<section class="panel" id="loginPanel">
+<h2>Login Admin</h2>
+<p class="muted">Masuk menggunakan akun admin Firebase yang sudah dibuat.</p>
+<label>Email admin</label><input id="email" type="email" autocomplete="username" placeholder="Email admin">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password admin">
+<button id="loginBtn">Login</button><div id="loginStatus" role="status"></div>
+</section>
+<section class="panel" id="dashboard" hidden>
+<div class="row"><div><h2>Kelola Link & Grup</h2><p class="muted">Tambah, edit, atau hapus kartu yang tampil di website utama.</p></div><div style="text-align:right"><button class="secondary" id="logoutBtn">Logout</button></div></div>
+<form id="groupForm">
+<input type="hidden" id="editId">
+<label>Nama grup / link</label><input id="name" required maxlength="80" placeholder="Contoh: Grup Mabar ATANO">
+<label>Deskripsi</label><textarea id="description" maxlength="220" placeholder="Keterangan singkat grup"></textarea>
+<label>Link tujuan (WhatsApp, Sociabuzz, atau website lain)</label><input id="url" type="url" required placeholder="https://chat.whatsapp.com/...">
+<label>URL gambar (opsional)</label><input id="image" type="url" placeholder="https://.../gambar.jpg">
+<p class="muted">Untuk gambar lokal, letakkan file di folder images dan isi misalnya images/grup1.jpg. Jangan gunakan alamat C:\ komputer atau blob: link.</p>
+<div class="row"><button type="submit" id="saveBtn">Tambah Link</button><button type="button" class="secondary" id="cancelBtn" hidden>Batal Edit</button></div>
+</form>
+<div id="status" role="status"></div>
+<h2>Daftar Link</h2><p class="muted">Link yang tersimpan di Firebase bisa diedit atau dihapus. Link lama yang masih tertanam di halaman utama dapat dimasukkan ke Firebase terlebih dahulu.</p><button type="button" id="importStarterBtn" class="secondary">Masukkan Link Lama ke Firebase</button><div id="items">Memuat data…</div>
+</section>
+<p style="text-align:center;color:white"><a href="index.html">← Kembali ke website utama</a></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCMBCKzyoIOKNPDxsvk3RtiXwsVY-G-wZI",
+  authDomain: "atano-link-hub.firebaseapp.com",
+  databaseURL: "https://atano-link-hub-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "atano-link-hub",
+  storageBucket: "atano-link-hub.firebasestorage.app",
+  messagingSenderId: "1027189928446",
+  appId: "1:1027189928446:web:8ab868af347cadac2210af"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.database();
+const loginPanel=document.getElementById('loginPanel'), dashboard=document.getElementById('dashboard');
+const loginStatus=document.getElementById('loginStatus'), status=document.getElementById('status');
+const form=document.getElementById('groupForm'), items=document.getElementById('items');
+let groups={};
+document.getElementById('loginBtn').onclick=async()=>{
+ loginStatus.textContent='Sedang login…';
+ try{await auth.signInWithEmailAndPassword(document.getElementById('email').value.trim(),document.getElementById('password').value);loginStatus.textContent='';}
+ catch(e){loginStatus.textContent='Login gagal: '+e.message;}
+};
+document.getElementById('logoutBtn').onclick=()=>auth.signOut();
+auth.onAuthStateChanged(user=>{
+ loginPanel.hidden=!!user; dashboard.hidden=!user;
+ if(user) loadGroups();
+});
+function loadGroups(){
+ db.ref('grupWhatsApp').on('value',snap=>{
+ groups=snap.val()||{};
+ renderItems();
+ },err=>status.textContent='Gagal membaca database: '+err.message);
+}
+function renderItems(){
+ items.innerHTML='';
+ const entries=Object.entries(groups);
+ if(!entries.length){items.innerHTML='<p>Database belum memiliki data. Tambahkan grup melalui formulir di atas.</p>';return;}
+ entries.forEach(([id,g])=>{
+ const div=document.createElement('div');div.className='item';
+ const title=document.createElement('strong');title.textContent=g.nama||'(tanpa nama)';
+ const desc=document.createElement('p');desc.textContent=g.keterangan||'';
+ const link=document.createElement('p');const a=document.createElement('a');a.href=g.link||'#';a.target='_blank';a.rel='noopener';a.textContent=g.link||'';link.appendChild(a);
+ div.append(title,desc,link);
+ if(g.gambar){const im=document.createElement('img');im.src=g.gambar;im.alt='';im.onerror=()=>im.remove();div.prepend(im);}
+ const edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>{document.getElementById('editId').value=id;document.getElementById('name').value=g.nama||'';document.getElementById('description').value=g.keterangan||'';document.getElementById('url').value=g.link||'';document.getElementById('image').value=g.gambar||'';document.getElementById('saveBtn').textContent='Simpan Perubahan';document.getElementById('cancelBtn').hidden=false;window.scrollTo({top:0,behavior:'smooth'});};
+ const del=document.createElement('button');del.className='danger';del.textContent='Hapus';del.onclick=async()=>{if(confirm('Hapus "'+(g.nama||'link')+'" dari daftar?')){try{await db.ref('grupWhatsApp/'+id).remove();status.textContent='Link berhasil dihapus.';}catch(e){status.textContent='Gagal menghapus: '+e.message;}}};
+ div.append(edit,del);items.appendChild(div);
+ });
+}
+
+const STARTER_GROUPS = [
+ {nama:'support kreator',keterangan:'link donate ada di sini.',link:'https://sociabuzz.com/ata01_/tribe',gambar:'images/grup2.jpg'},
+ {nama:'Grup keluarga go go',keterangan:'Tempat para player MCGG asik.',link:'https://chat.whatsapp.com/LYfW6CDlveQ6jnEjlxv9pC',gambar:'images/grup1.jpg'},
+ {nama:'grub keluarga bang bang',keterangan:'grub mabar mobile.',link:'https://chat.whatsapp.com/EgYjw0acyh85nmWBsQJEBU',gambar:''},
+ {nama:'Grup turnamen MCGG',keterangan:'grub turnamen MCGG harian.',link:'https://chat.whatsapp.com/DSMPD469kdU4PABMKv5xVH',gambar:''},
+ {nama:'grub turnamen MLBB',keterangan:'grub info turnamen MLBB.',link:'https://sociabuzz.com/ata01_/tribe',gambar:'images/grup2.jpg'},
+ {nama:'ATANO/JB-MLBB',keterangan:'grub JB/jasa rekber akun MLBB.',link:'https://chat.whatsapp.com/JKJZyLejb6e8xUvr3ejRsL',gambar:''},
+ {nama:'ATANO/JB-MCGG',keterangan:'grub JB/jasa rekber akun MCGG.',link:'https://chat.whatsapp.com/DLK8yOvY1NO498rTuk8eLV',gambar:''}
+];
+document.getElementById('importStarterBtn').onclick=async()=>{
+ if(Object.keys(groups).length){status.textContent='Database sudah berisi link. Import dibatalkan agar tidak menggandakan data.';return;}
+ if(!confirm('Masukkan 7 link lama ke Firebase supaya bisa diedit atau dihapus dari Admin?')) return;
+ status.textContent='Memasukkan link lama…';
+ try{const updates={};STARTER_GROUPS.forEach(g=>{const id=db.ref('grupWhatsApp').push().key;updates[id]=g;});await db.ref('grupWhatsApp').update(updates);status.textContent='Link lama berhasil dimasukkan. Sekarang bisa diedit atau dihapus di daftar.';}
+ catch(e){status.textContent='Import gagal: '+e.message;}
+};
+document.getElementById('cancelBtn').onclick=()=>resetForm();
+function resetForm(){form.reset();document.getElementById('editId').value='';document.getElementById('saveBtn').textContent='Tambah Link';document.getElementById('cancelBtn').hidden=true;}
+form.onsubmit=async e=>{
+ e.preventDefault();status.textContent='Menyimpan…';
+ const payload={nama:document.getElementById('name').value.trim(),keterangan:document.getElementById('description').value.trim(),link:document.getElementById('url').value.trim(),gambar:document.getElementById('image').value.trim()};
+ try{
+ const id=document.getElementById('editId').value;
+ if(id) await db.ref('grupWhatsApp/'+id).set(payload);
+ else await db.ref('grupWhatsApp').push(payload);
+ status.textContent=id?'Perubahan berhasil disimpan.':'Link baru berhasil ditambahkan.';
+ resetForm();
+ }catch(err){status.textContent='Gagal menyimpan: '+err.message+' (pastikan Rules Firebase memakai UID admin yang benar).';}
+};
+</script></body></html>
